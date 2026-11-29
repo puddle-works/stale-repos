@@ -280,7 +280,7 @@ function firstLine(text: string): string {
   const line =
     text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ??
       "git failed";
-  // A URL with a login in it (https://user:token@host) loses the login.
+  // A user name or token written into a URL (scheme://name@host) is removed.
   return line.replace(/^fatal:\s*/, "").replace(/:\/\/[^@\/\s]+@/g, "://")
     .slice(0, 200);
 }
