@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/stale-repos",
+  "version": "2026.11.29.1",
+  "reviewedAt": "2026-11-29T20:46:43Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "Round 2 (diff 57102ee..3d69433). Still no settings, vault fields or secrets, which matches the spec's empty settings list. Round 1's one unconfirmed risk (CR1-6) is fixed: firstLine now removes userinfo from scheme://name@host before it truncates to 200 characters. The new test feeds a stderr line holding https://me:<token>@git.example.com and checks that the token appears nowhere in the stored scan and that the redacted URL stays. The origin URL itself is never stored or logged; the new log lines carry only counts, the folder and since. A checkout's own core.sshCommand is now used with BatchMode=yes and ConnectTimeout=10 appended. That is still read-only and changes no config. ssh takes the first value it gets for each option, though, so a core.sshCommand that already sets -o BatchMode=no would keep it (CR2-1, low). The per-remote timeout still kills any ssh that waits on a prompt. The README now describes the redaction without showing a token-shaped URL, and so does the code comment."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "pass",
+      "note": "Round 1's issue (CR1-4) is fixed. run, scan and answer log an info line on entry and on exit, with {placeholder} props (folder, days, stale, total, notChecked, since, lines). scan warns when the deadline cut repos off (reason 'scan deadline'). answer warns when a stored scan fails ScanSchema and is answered as no scan, and the new test checks that warning. The props hold no URLs or git stderr. The parse warning carries zod's error message, which names paths and expected types, not stored values. The logger is optional in MethodContext and called with ?., which matches how the other @puddleworks extensions use context.logger.warning."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "pass",
+      "note": "Round 1's pass holds, and its minor point is fixed: an unreadable stored scan still answers as 'No scan of ~/dev yet', which is safe because it is never a false all-fresh, but it now logs a warning. The new core.sshCommand lookup is one more read-only git call on the same signal. If it fails or prints nothing, GIT_ENV is used unchanged. A bad since still throws before any write; the new method-level test checks that it is refused and that no second write happens."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "pass",
+      "note": "There are now 32 tests (evidence-checks: make test, 32 passed). Round 1's gaps are closed. (1) 'the recipe answers from the scan the scan method stored' runs model.methods.scan.execute and then answer.execute on real temp repos with HOME=<tmp>. It checks the writes ('scan','scan') and ('answer','stale-90'), that the tag's dataName gives the same instance name, that AnswerSchema parses the stored answer and lists the stale repo, and that since 0 is refused with no write. (2) spec/acceptance.json now exists. This reviewer wrote it, as the change summary hands that to round 2. It maps R1 and AC1-AC8 to tests by name, and every name was checked against stale_repos_test.ts. New tests also cover a blank-free recipe text, the warning for an unparseable scan, and core.sshCommand plus redaction. R1's 'no LLM call' is shown by the recipe tag and the desk run, not by an automated test. The tests still use hand-written contexts, not createModelTestContext; that is a standards note."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "pass",
+      "note": "Carried from round 1. The diff only adds logging, env selection and a read-only config lookup, none of which changes rerun or partial-scan behaviour. Every method only reads checkouts, a rescan replaces the latest scan, and answer is a pure function of the stored scan and now. A timed-out git's process group is killed. An old scan warns, and the 07:00 schedule catches up."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "The recipe template changed from '{heading}\\n{lines}\\n{footer}' to '{heading}{lines}{footer}'. answerData now ends heading with \\n and starts footer with \\n only when each is non-empty. Checked against @puddleworks/recipes _lib/config.ts render(): it returns the tag's empty when items is empty, joins the lines with \\n and fills the template with no trimming. So the single-row cases (no scan, wrong folder) now render as one line, and the listed case renders heading, rows, Not checked and Scanned on four lines, which the new test checks with the same fill. The empty text and pattern are unchanged. The recipe engine reads only the answer resource's heading, items and footer, so a trailing \\n in stored heading breaks no reader."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "Carried from round 1. The diff passes an env to git() and adds one short git config call on the same signal and process-group kill path. Temp bare repos are still removed in finally, and timers and listeners are still cleared."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "pass",
+      "note": "Round 1's README gap (CR1-3) is fixed. The published README now covers the recipe phrases, answer reading the stored scan of ~/dev, what 'No scan of ~/dev yet' means, the @puddleworks/stale-repos-scan workflow, the 07:00 schedule only under swamp serve with a 20 h catch-up, the 36-hour warning, `swamp workflow run @puddleworks/stale-repos-scan`, the 12 s and 50 s limits, and how github.com/https/ssh remotes are read. It also explains why the tests need unscoped --allow-run. The new test fixtures use git.example.com and a fake token only. There are no real hosts, tokens or account IDs, and the quality report's secret-safe-docs check is earned at this commit. Nit: there is a double blank line before the CI paragraph."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "AnswerSchema, ScanSchema and ResultSchema are unchanged. answer's heading and footer are still strings, now with the line breaks that the template no longer has. The round 1 tradeoff carries: ResultSchema.items is z.array(z.unknown()) with an `as Row[]` cast (plan H1, CR1-8a, left as before)."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "Carried from round 1. Unchanged: result, scan and answer have infinite lifetime and keep 20 versions each."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "na",
+      "note": "Carried from round 1. Not a CRUD lifecycle model; scan, run and answer are read-only reports."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "na",
+      "note": "Carried from round 1. There are no mutating methods. The new core.sshCommand lookup is `git config --get`, which only reads."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "pass",
+      "note": "Carried from round 1, now backed by a test: scan writes scan/'scan' and answer writes answer/'stale-<since>', and the test checks that this equals the recipe tag's dataName stale-{since} with since filled in."
+    },
+    {
+      "id": "data-access",
+      "verdict": "pass",
+      "note": "Carried from round 1. answer still reads context.readResource('scan') and validates it with ScanSchema.safeParse, and now warns when that parse fails. No direct dataRepository use, no network."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "na",
+      "note": "Carried from round 1. Initial version 2026.11.29.1 of a new extension."
+    }
+  ]
+}
