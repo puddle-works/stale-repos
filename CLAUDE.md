@@ -77,3 +77,74 @@ It holds one puddle: one extension with one bounded purpose.
 
 [adr]: https://github.com/puddle-works/puddleworks-apps/blob/main/docs/adr/ADR-004-one-repo-per-puddle.md
 [ui]: https://github.com/puddle-works/puddleworks-capture/blob/main/docs/adr/ADR-006-preact-on-the-server.md
+
+<!-- BEGIN puddleworks-factory app section -->
+# stale-repos
+
+Git repos not updated recently. Built by puddleworks-factory from the app spec `stale-repos`;
+the specification below was agreed before it was handed over.
+
+Spec: [where it was agreed](http://127.0.0.1:3002/requests/8474e7a4-522f-4bd3-af49-298d289d7159), version 1, hash `08743cfb81dc4d70069df902211a9d68683e84a498e5c1f212887941c1b72dd8`.
+
+## Bounded purpose
+
+List the git repos checked out directly under a folder whose remote has had no commit in the last N days, judged by the commits on the remote, not by the checkout, from a scan of the remotes that runs daily and on demand.
+
+## Inputs (the run form)
+
+- `days` (integer, `30`) — How many days without a commit on the remote counts as not updated: a whole number from 1 to 9999.
+- `folder` (string, `"~/dev"`) — The folder whose direct subfolders are checked for git repos.
+
+## Settings (set once per model instance)
+
+None.
+
+## Output
+
+How many repos are stale, then one line per stale repo, oldest first: folder name, date of its newest commit on the remote (any branch) and how many days ago that was, marked when it has no origin remote and was judged by its local branches; then the repos that could not be checked, each with the reason; and when the scan ran. A scan of the remotes runs daily on a schedule and can be run by hand; the answer reads the latest scan, so it takes well under the router's 10 s.
+
+## Out of scope
+
+- Repositories nested deeper than one level under the folder
+- GitHub repositories with no checkout here
+- Pulling, fetching into, archiving, deleting or otherwise changing any repository or checkout
+- Uncommitted or unpushed work in a checkout
+- A separate recipe pack
+
+Anything on this list, or anything beyond the purpose above, needs a new
+spec. Do not add it here, and do not add permissions or secrets the
+settings above do not name.
+
+## Finishing the draft
+
+1. Replace the `run` stub in `extensions/models/stale_repos.ts` with the
+   real behaviour. Keep the argument names: the workflow and the run form
+   depend on them.
+2. Give `ResultSchema.items` the shape of the output above, and add tests for
+   the behaviour to `extensions/models/stale_repos_test.ts`. Leave the
+   generated tests as they are: they stub `run`, so they keep passing. Tests
+   of the behaviour call `run` directly with working settings.
+3. If the tests need permissions (`--allow-read`, `--allow-net`, …), add the
+   same flags to the "Test it" command in `README.md` and to the test commands
+   in `.github/workflows/ci.yml`, and, if the repo has a `Makefile`, to its
+   `test` target.
+4. `deno check` and `deno test` must pass before review.
+
+A web UI is Preact rendered on the server, written with `h()` in `.ts`,
+because the swamp registry rejects `.tsx`. The Factory's viewer works this
+way.
+
+## Recipe
+
+These phrases were agreed for this app:
+
+- "give me a list of git repos that have not been updated recently": How many git repos under ~/dev have had no commit on their remote in the last 30 days, then one line per repo, oldest first: folder name, date of newest commit and days since; then any not checked, with why.
+- "which git repos haven't been updated in 90 days?": The same, for 90 days.
+
+No recipe was drafted, so they don't reach it yet. The phrase "give me a list of git repos that have not been updated recently" doesn't show where the piece "days" goes.
+
+If the app can answer them with one method after all, write
+`workflows/workflow-stale-repos-recipe.yaml` by hand, list it in `manifest.yaml` and
+label the manifest `puddlerouter-recipe`. Readiness then checks it.
+
+<!-- END puddleworks-factory app section -->
