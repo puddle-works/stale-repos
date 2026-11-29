@@ -46,8 +46,8 @@ How remotes are read:
   and is listed as not checked.
 - ssh remotes run in batch mode, so they never prompt. A checkout's own
   `core.sshCommand` is kept.
-- A login written into a remote URL (`https://user:token@host/...`) is removed
-  from any error stored or shown.
+- A user name or token written into a remote URL is removed from any error
+  stored or shown.
 
 ## For the builder
 
