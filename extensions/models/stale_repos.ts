@@ -111,7 +111,10 @@ const DAY = 86_400_000;
 const OLD_SCAN_MS = 36 * 3_600_000;
 
 /** `~` and a leading `~/` expanded from `home`. */
-export function expandHome(path: string, home = Deno.env.get("HOME") ?? ""): string {
+export function expandHome(
+  path: string,
+  home = Deno.env.get("HOME") ?? "",
+): string {
   if (path === "~") return home;
   if (path.startsWith("~/")) return `${home}/${path.slice(2)}`;
   return path;
@@ -129,7 +132,9 @@ export function parseSince(since: string): number {
   if (/^recently$/i.test(since)) return 30;
   if (/^[1-9]\d{0,3}$/.test(since)) return Number(since);
   throw new Error(
-    `since must be "recently" or a whole number from 1 to 9999, not ${JSON.stringify(since)}`,
+    `since must be "recently" or a whole number from 1 to 9999, not ${
+      JSON.stringify(since)
+    }`,
   );
 }
 
@@ -145,7 +150,11 @@ export interface ScanOptions {
   tmpDir?: string;
 }
 
-const DEFAULTS: ScanOptions = { perRemoteMs: 12_000, deadlineMs: 50_000, concurrency: 16 };
+const DEFAULTS: ScanOptions = {
+  perRemoteMs: 12_000,
+  deadlineMs: 50_000,
+  concurrency: 16,
+};
 
 const GIT_ENV = {
   GIT_TERMINAL_PROMPT: "0",
@@ -165,7 +174,11 @@ interface GitOut {
  * pipes open, so the call would never end.
  */
 async function git(args: string[], signal: AbortSignal): Promise<GitOut> {
-  const failed = (stderr: string): GitOut => ({ ok: false, stdout: "", stderr });
+  const failed = (stderr: string): GitOut => ({
+    ok: false,
+    stdout: "",
+    stderr,
+  });
   if (signal.aborted) return failed("aborted");
   let child: Deno.ChildProcess;
   try {
@@ -217,8 +230,9 @@ async function git(args: string[], signal: AbortSignal): Promise<GitOut> {
 }
 
 function firstLine(text: string): string {
-  const line = text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ??
-    "git failed";
+  const line =
+    text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ??
+      "git failed";
   return line.replace(/^fatal:\s*/, "").slice(0, 200);
 }
 
@@ -232,7 +246,8 @@ const NEWEST = [
 
 /** A URL git reads as a local path, made absolute against the checkout. */
 function resolveUrl(url: string, dir: string): string {
-  const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) || /^[^/]+@[^/]+:/.test(url) ||
+  const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ||
+    /^[^/]+@[^/]+:/.test(url) ||
     /^[^/.][^/]*:/.test(url);
   if (isUrl || url.startsWith("/")) return url;
   return `${dir}/${url}`;
@@ -263,7 +278,10 @@ async function checkRepo(
       judgedBy: "local",
     };
   }
-  const heads = await git(["-C", dir, "ls-remote", "--heads", "origin"], signal);
+  const heads = await git(
+    ["-C", dir, "ls-remote", "--heads", "origin"],
+    signal,
+  );
   if (signal.aborted) return none("");
   if (!heads.ok) return none(firstLine(heads.stderr));
   if (!heads.stdout) return none("the remote has no branches");
@@ -286,8 +304,14 @@ async function checkRepo(
     if (!fetched.ok) return none(firstLine(fetched.stderr));
     const newest = await git(["-C", bare, ...NEWEST], signal);
     if (signal.aborted) return none("");
-    if (!newest.ok || !newest.stdout) return none("could not read the remote's commits");
-    return { name, newestCommitAt: new Date(newest.stdout).toISOString(), judgedBy: "remote" };
+    if (!newest.ok || !newest.stdout) {
+      return none("could not read the remote's commits");
+    }
+    return {
+      name,
+      newestCommitAt: new Date(newest.stdout).toISOString(),
+      judgedBy: "remote",
+    };
   } finally {
     await Deno.remove(bare, { recursive: true }).catch(() => {});
   }
@@ -299,7 +323,9 @@ async function repoFolders(folder: string): Promise<string[]> {
     if (!entry.isDirectory) continue;
     try {
       // A .git file is a linked worktree; it belongs to its main checkout.
-      if ((await Deno.stat(`${folder}/${entry.name}/.git`)).isDirectory) names.push(entry.name);
+      if ((await Deno.stat(`${folder}/${entry.name}/.git`)).isDirectory) {
+        names.push(entry.name);
+      }
     } catch {
       // not a git repo
     }
@@ -308,7 +334,10 @@ async function repoFolders(folder: string): Promise<string[]> {
 }
 
 /** Scan the git repos directly under `folder`, reading only. */
-export async function scanFolder(folder: string, options: Partial<ScanOptions> = {}): Promise<Scan> {
+export async function scanFolder(
+  folder: string,
+  options: Partial<ScanOptions> = {},
+): Promise<Scan> {
   const opts = { ...DEFAULTS, ...options };
   const names = await repoFolders(folder);
   const results: ScannedRepo[] = new Array(names.length);
@@ -320,7 +349,12 @@ export async function scanFolder(folder: string, options: Partial<ScanOptions> =
       const i = next++;
       const name = names[i];
       if (deadline.signal.aborted) {
-        results[i] = { name, newestCommitAt: null, judgedBy: "none", reason: "scan deadline" };
+        results[i] = {
+          name,
+          newestCommitAt: null,
+          judgedBy: "none",
+          reason: "scan deadline",
+        };
         continue;
       }
       const ctl = new AbortController();
@@ -333,8 +367,15 @@ export async function scanFolder(folder: string, options: Partial<ScanOptions> =
       const onDeadline = () => stop("scan deadline");
       deadline.signal.addEventListener("abort", onDeadline);
       try {
-        const r = await checkRepo(`${folder}/${name}`, name, ctl.signal, opts.tmpDir);
-        results[i] = why ? { name, newestCommitAt: null, judgedBy: "none", reason: why } : r;
+        const r = await checkRepo(
+          `${folder}/${name}`,
+          name,
+          ctl.signal,
+          opts.tmpDir,
+        );
+        results[i] = why
+          ? { name, newestCommitAt: null, judgedBy: "none", reason: why }
+          : r;
       } finally {
         clearTimeout(timer);
         deadline.signal.removeEventListener("abort", onDeadline);
@@ -343,7 +384,9 @@ export async function scanFolder(folder: string, options: Partial<ScanOptions> =
   };
   try {
     await Promise.all(
-      Array.from({ length: Math.max(1, Math.min(opts.concurrency, names.length)) }, worker),
+      Array.from({
+        length: Math.max(1, Math.min(opts.concurrency, names.length)),
+      }, worker),
     );
   } finally {
     clearTimeout(deadlineTimer);
@@ -368,10 +411,14 @@ export function judge(
   if (nowMs - Date.parse(scan.scannedAt) > OLD_SCAN_MS) {
     rows.push({
       kind: "note",
-      text: `The latest scan is from ${when(scan.scannedAt)}, so this may be out of date (the daily scan may be failing).`,
+      text: `The latest scan is from ${
+        when(scan.scannedAt)
+      }, so this may be out of date (the daily scan may be failing).`,
     });
   }
-  const checked = scan.repos.filter((r) => r.judgedBy !== "none" && r.newestCommitAt);
+  const checked = scan.repos.filter((r) =>
+    r.judgedBy !== "none" && r.newestCommitAt
+  );
   const stale = checked
     .map((r) => ({ r, t: Date.parse(r.newestCommitAt!) }))
     .filter((x) => nowMs - x.t > days * DAY)
@@ -385,22 +432,33 @@ export function judge(
       noRemote: r.judgedBy === "local",
     });
   }
-  const notChecked = scan.repos.filter((r) => !(r.judgedBy !== "none" && r.newestCommitAt));
+  const notChecked = scan.repos.filter((r) =>
+    !(r.judgedBy !== "none" && r.newestCommitAt)
+  );
   if (scan.repos.length === 0) {
-    rows.push({ kind: "note", text: `No git repos were found under ${shown}.` });
+    rows.push({
+      kind: "note",
+      text: `No git repos were found under ${shown}.`,
+    });
   } else if (checked.length === 0) {
     rows.push({
       kind: "note",
-      text: `None of the ${scan.repos.length} git repos under ${shown} could be checked.`,
+      text:
+        `None of the ${scan.repos.length} git repos under ${shown} could be checked.`,
     });
   } else if (stale.length === 0 && notChecked.length > 0) {
     rows.push({
       kind: "note",
-      text: `${notChecked.length} of the ${scan.repos.length} git repos could not be checked, so they may be stale: see below.`,
+      text:
+        `${notChecked.length} of the ${scan.repos.length} git repos could not be checked, so they may be stale: see below.`,
     });
   }
   for (const r of notChecked) {
-    rows.push({ kind: "notChecked", name: r.name, reason: r.reason || "not checked" });
+    rows.push({
+      kind: "notChecked",
+      name: r.name,
+      reason: r.reason || "not checked",
+    });
   }
   rows.push({
     kind: "scan",
@@ -413,14 +471,18 @@ export function judge(
 }
 
 /** The answer judged rows render to: a heading, one line each, and a footer. */
-export function render(rows: Row[]): { heading: string; lines: string[]; footer: string } {
+export function render(
+  rows: Row[],
+): { heading: string; lines: string[]; footer: string } {
   const scan = rows.find((r) => r.kind === "scan");
   const stale = rows.filter((r) => r.kind === "stale");
   let heading = "";
   if (scan && stale.length > 0) {
-    heading = `${stale.length} of ${scan.checked} git repos under ${scan.folder} have had no commit on their remote in the last ${scan.days} days, oldest first:`;
+    heading =
+      `${stale.length} of ${scan.checked} git repos under ${scan.folder} have had no commit on their remote in the last ${scan.days} days, oldest first:`;
   } else if (scan && scan.checked > 0) {
-    heading = `None of the ${scan.checked} git repos checked under ${scan.folder} is stale (no commit in the last ${scan.days} days).`;
+    heading =
+      `None of the ${scan.checked} git repos checked under ${scan.folder} is stale (no commit in the last ${scan.days} days).`;
   }
   const lines: string[] = [];
   for (const r of rows) {
@@ -432,7 +494,9 @@ export function render(rows: Row[]): { heading: string; lines: string[]; footer:
       );
     }
   }
-  const notChecked = rows.flatMap((r) => r.kind === "notChecked" ? [`${r.name} (${r.reason})`] : []);
+  const notChecked = rows.flatMap((r) =>
+    r.kind === "notChecked" ? [`${r.name} (${r.reason})`] : []
+  );
   const footer = [
     notChecked.length ? `Not checked: ${notChecked.join("; ")}.` : "",
     scan ? `Scanned ${when(scan.scannedAt)}.` : "",
@@ -481,7 +545,10 @@ export function answerData(
 }
 
 /** Scan `args.folder` and judge it for `args.days`. */
-export async function run(args: RunArgs, _settings: GlobalArgs): Promise<unknown[]> {
+export async function run(
+  args: RunArgs,
+  _settings: GlobalArgs,
+): Promise<unknown[]> {
   const scan = await scanFolder(expandHome(args.folder));
   return judge(scan, args.days, new Date());
 }
@@ -525,13 +592,15 @@ export const model = {
       garbageCollection: 20,
     },
     scan: {
-      description: "The latest scan: each repo's newest commit on its remote, or why it wasn't checked.",
+      description:
+        "The latest scan: each repo's newest commit on its remote, or why it wasn't checked.",
       schema: ScanSchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
     },
     answer: {
-      description: "The recipe's answer for one period, judged from the latest scan.",
+      description:
+        "The recipe's answer for one period, judged from the latest scan.",
       schema: AnswerSchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
@@ -563,7 +632,10 @@ export const model = {
       description:
         "Read each remote's newest commit date for the git repos directly under a folder, changing nothing, and store it as the latest scan.",
       arguments: ScanArgsSchema,
-      execute: async (args: z.infer<typeof ScanArgsSchema>, context: MethodContext) => {
+      execute: async (
+        args: z.infer<typeof ScanArgsSchema>,
+        context: MethodContext,
+      ) => {
         const scan = await scanFolder(expandHome(args.folder));
         const handle = await context.writeResource("scan", "scan", scan);
         return { dataHandles: [handle] };
@@ -573,12 +645,25 @@ export const model = {
       description:
         "Judge the latest scan of ~/dev for a period, without touching the network: the recipe's method.",
       arguments: AnswerArgsSchema,
-      execute: async (args: z.infer<typeof AnswerArgsSchema>, context: MethodContext) => {
+      execute: async (
+        args: z.infer<typeof AnswerArgsSchema>,
+        context: MethodContext,
+      ) => {
         parseSince(args.since);
-        const stored = context.readResource ? await context.readResource("scan") : null;
+        const stored = context.readResource
+          ? await context.readResource("scan")
+          : null;
         const parsed = ScanSchema.safeParse(stored);
-        const data = answerData(parsed.success ? parsed.data : null, args.since, new Date());
-        const handle = await context.writeResource("answer", `stale-${args.since}`, data);
+        const data = answerData(
+          parsed.success ? parsed.data : null,
+          args.since,
+          new Date(),
+        );
+        const handle = await context.writeResource(
+          "answer",
+          `stale-${args.since}`,
+          data,
+        );
         return { dataHandles: [handle] };
       },
     },

@@ -76,7 +76,11 @@ Deno.test("run writes one result resource with the arguments it ran with", async
 // scan runs with no global or system git config and a made-up identity, so the
 // tests pass the same on a CI runner with no git set up.
 
-import { assert, assertMatch, assertStringIncludes } from "jsr:@std/assert@1.0.19";
+import {
+  assert,
+  assertMatch,
+  assertStringIncludes,
+} from "jsr:@std/assert@1.0.19";
 import { parse as parseYaml } from "jsr:@std/yaml@1.3.0";
 import {
   answerData,
@@ -95,7 +99,11 @@ Deno.env.set("GIT_CONFIG_NOSYSTEM", "1");
 const DAY = 86_400_000;
 const daysAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString();
 
-async function git(cwd: string, args: string[], date?: string): Promise<string> {
+async function git(
+  cwd: string,
+  args: string[],
+  date?: string,
+): Promise<string> {
   const env: Record<string, string> = {
     GIT_AUTHOR_NAME: "Test",
     GIT_AUTHOR_EMAIL: "test@example.com",
@@ -103,7 +111,9 @@ async function git(cwd: string, args: string[], date?: string): Promise<string> 
     GIT_COMMITTER_EMAIL: "test@example.com",
   };
   if (date) {
-    env.GIT_AUTHOR_DATE = env.GIT_COMMITTER_DATE = `@${Math.floor(Date.parse(date) / 1000)} +0000`;
+    env.GIT_AUTHOR_DATE = env.GIT_COMMITTER_DATE = `@${
+      Math.floor(Date.parse(date) / 1000)
+    } +0000`;
   }
   // swamp-quality-ignore deno-command: the tests build real git repos
   const out = await new Deno.Command("git", {
@@ -113,7 +123,9 @@ async function git(cwd: string, args: string[], date?: string): Promise<string> 
     stderr: "piped",
   }).output();
   if (!out.success) {
-    throw new Error(`git ${args.join(" ")}: ${new TextDecoder().decode(out.stderr)}`);
+    throw new Error(
+      `git ${args.join(" ")}: ${new TextDecoder().decode(out.stderr)}`,
+    );
   }
   return new TextDecoder().decode(out.stdout).trim();
 }
@@ -121,12 +133,18 @@ async function git(cwd: string, args: string[], date?: string): Promise<string> 
 /** A temp root with `dev/` (the folder scanned), `remotes/` and `seeds/`. */
 async function fixture(): Promise<{ root: string; dev: string; tmp: string }> {
   const root = await Deno.makeTempDir({ prefix: "stale-repos-test-" });
-  for (const d of ["dev", "remotes", "seeds", "tmp"]) await Deno.mkdir(`${root}/${d}`);
+  for (const d of ["dev", "remotes", "seeds", "tmp"]) {
+    await Deno.mkdir(`${root}/${d}`);
+  }
   return { root, dev: `${root}/dev`, tmp: `${root}/tmp` };
 }
 
 /** A remote whose only commit is at `date`, and a checkout of it in dev/. */
-async function repoWithRemote(root: string, name: string, date: string): Promise<void> {
+async function repoWithRemote(
+  root: string,
+  name: string,
+  date: string,
+): Promise<void> {
   const bare = `${root}/remotes/${name}.git`;
   const seed = `${root}/seeds/${name}`;
   await git(root, ["init", "-q", "--bare", "-b", "main", bare]);
@@ -137,10 +155,20 @@ async function repoWithRemote(root: string, name: string, date: string): Promise
 }
 
 /** A new commit at `date` on the remote's branch `branch`, not in the checkout. */
-async function pushToRemote(root: string, name: string, date: string, branch = "main") {
+async function pushToRemote(
+  root: string,
+  name: string,
+  date: string,
+  branch = "main",
+) {
   const seed = `${root}/seeds/${name}`;
   await git(seed, ["commit", "-q", "--allow-empty", "-m", "later"], date);
-  await git(seed, ["push", "-q", `${root}/remotes/${name}.git`, `HEAD:${branch}`]);
+  await git(seed, [
+    "push",
+    "-q",
+    `${root}/remotes/${name}.git`,
+    `HEAD:${branch}`,
+  ]);
 }
 
 const FAST = { perRemoteMs: 10_000, deadlineMs: 30_000, concurrency: 4 };
@@ -151,14 +179,19 @@ async function scanned(dev: string, tmp: string): Promise<Scan> {
 
 const byName = (s: Scan) => Object.fromEntries(s.repos.map((r) => [r.name, r]));
 const staleNames = (rows: Row[]) =>
-  rows.filter((r) => r.kind === "stale").map((r) => (r as { name: string }).name);
+  rows.filter((r) => r.kind === "stale").map((r) =>
+    (r as { name: string }).name
+  );
 
 Deno.test("AC1: a checkout months behind a remote with a commit last week is not stale", async () => {
   const { root, dev, tmp } = await fixture();
   await repoWithRemote(root, "behind", daysAgo(200));
   await pushToRemote(root, "behind", daysAgo(7), "feature");
   // The checkout hasn't fetched the new branch.
-  assertEquals(await git(`${dev}/behind`, ["branch", "-r", "--list", "origin/feature"]), "");
+  assertEquals(
+    await git(`${dev}/behind`, ["branch", "-r", "--list", "origin/feature"]),
+    "",
+  );
   const scan = await scanned(dev, tmp);
   assertEquals(byName(scan).behind.judgedBy, "remote");
   assertEquals(staleNames(judge(scan, 30, new Date())), []);
@@ -194,14 +227,24 @@ Deno.test("AC3: stale repos are oldest first, with name, date and days since", a
 Deno.test("AC4: a repo with no origin is judged by its local branches and marked", async () => {
   const { root, dev, tmp } = await fixture();
   await git(root, ["init", "-q", "-b", "main", `${dev}/local-only`]);
-  await git(`${dev}/local-only`, ["commit", "-q", "--allow-empty", "-m", "x"], daysAgo(300));
+  await git(
+    `${dev}/local-only`,
+    ["commit", "-q", "--allow-empty", "-m", "x"],
+    daysAgo(300),
+  );
   await git(`${dev}/local-only`, ["checkout", "-q", "-b", "other"]);
-  await git(`${dev}/local-only`, ["commit", "-q", "--allow-empty", "-m", "y"], daysAgo(50));
+  await git(
+    `${dev}/local-only`,
+    ["commit", "-q", "--allow-empty", "-m", "y"],
+    daysAgo(50),
+  );
   const scan = await scanned(dev, tmp);
   assertEquals(byName(scan)["local-only"].judgedBy, "local");
   const { lines } = render(judge(scan, 30, new Date()));
   assertEquals(lines, [
-    `local-only: ${daysAgo(50).slice(0, 10)}, 50 days ago (no remote, judged by local branches)`,
+    `local-only: ${
+      daysAgo(50).slice(0, 10)
+    }, 50 days ago (no remote, judged by local branches)`,
   ]);
   await Deno.remove(root, { recursive: true });
 });
@@ -210,7 +253,12 @@ Deno.test("AC5: a remote that can't be read is not checked, with the reason, and
   const { root, dev, tmp } = await fixture();
   await repoWithRemote(root, "fresh", daysAgo(1));
   await repoWithRemote(root, "broken", daysAgo(500));
-  await git(`${dev}/broken`, ["remote", "set-url", "origin", `${root}/remotes/missing.git`]);
+  await git(`${dev}/broken`, [
+    "remote",
+    "set-url",
+    "origin",
+    `${root}/remotes/missing.git`,
+  ]);
   const scan = await scanned(dev, tmp);
   const broken = byName(scan).broken;
   assertEquals(broken.judgedBy, "none");
@@ -228,7 +276,14 @@ Deno.test("AC5: a remote that can't be read is not checked, with the reason, and
 Deno.test("AC6: linked worktrees are not listed", async () => {
   const { root, dev, tmp } = await fixture();
   await repoWithRemote(root, "main-repo", daysAgo(100));
-  await git(`${dev}/main-repo`, ["worktree", "add", "-q", "-b", "wt", `${dev}/main-repo-wt`]);
+  await git(`${dev}/main-repo`, [
+    "worktree",
+    "add",
+    "-q",
+    "-b",
+    "wt",
+    `${dev}/main-repo-wt`,
+  ]);
   const scan = await scanned(dev, tmp);
   assertEquals(scan.repos.map((r) => r.name), ["main-repo"]);
   await Deno.remove(root, { recursive: true });
@@ -277,13 +332,26 @@ Deno.test("AC8: when every repo is checked and fresh, the answer has no items, s
 
 Deno.test("the empty text is never shown for an old scan, no scan, another folder, or nothing checked", () => {
   const now = new Date();
-  const ok = [{ name: "a", newestCommitAt: daysAgo(2), judgedBy: "remote" as const }];
+  const ok = [{
+    name: "a",
+    newestCommitAt: daysAgo(2),
+    judgedBy: "remote" as const,
+  }];
   const cases: Array<[string, Scan | null, RegExp]> = [
     ["old scan", freshScan(ok, 48), /latest scan is from/],
     ["no scan", null, /No scan of ~\/dev yet/],
     ["other folder", { ...freshScan(ok), folder: "/elsewhere" }, /not ~\/dev/],
     ["no repos", freshScan([]), /No git repos were found/],
-    ["nothing checked", freshScan([{ name: "x", newestCommitAt: null, judgedBy: "none", reason: "timed out" }]), /could be checked/],
+    [
+      "nothing checked",
+      freshScan([{
+        name: "x",
+        newestCommitAt: null,
+        judgedBy: "none",
+        reason: "timed out",
+      }]),
+      /could be checked/,
+    ],
   ];
   for (const [label, scan, text] of cases) {
     const items = answerData(scan, "recently", now, HOME).items;
@@ -293,14 +361,27 @@ Deno.test("the empty text is never shown for an old scan, no scan, another folde
 });
 
 Deno.test("an old scan warns even when it lists stale repos, and judges against now", () => {
-  const scan = freshScan([{ name: "a", newestCommitAt: daysAgo(40), judgedBy: "remote" }], 72);
-  const texts = answerData(scan, "recently", new Date(), HOME).items.map((i) => i.text);
+  const scan = freshScan([{
+    name: "a",
+    newestCommitAt: daysAgo(40),
+    judgedBy: "remote",
+  }], 72);
+  const texts = answerData(scan, "recently", new Date(), HOME).items.map((i) =>
+    i.text
+  );
   assertMatch(texts[0], /latest scan is from/);
   assertEquals(texts[1], `a: ${daysAgo(40).slice(0, 10)}, 40 days ago`);
 });
 
 Deno.test("a scan of ~/dev/ with a trailing slash still counts", () => {
-  const scan = { ...freshScan([{ name: "a", newestCommitAt: daysAgo(2), judgedBy: "remote" as const }]), folder: `${HOME}/dev/` };
+  const scan = {
+    ...freshScan([{
+      name: "a",
+      newestCommitAt: daysAgo(2),
+      judgedBy: "remote" as const,
+    }]),
+    folder: `${HOME}/dev/`,
+  };
   assertEquals(answerData(scan, "recently", new Date(), HOME).items, []);
 });
 
@@ -334,8 +415,20 @@ Deno.test("run days must be a whole number from 1 to 9999", () => {
 
 Deno.test("a remote with no branches, and a repo with no commits, are not checked with their reasons", async () => {
   const { root, dev, tmp } = await fixture();
-  await git(root, ["init", "-q", "--bare", "-b", "main", `${root}/remotes/empty.git`]);
-  await git(root, ["clone", "-q", `${root}/remotes/empty.git`, `${dev}/empty-remote`]);
+  await git(root, [
+    "init",
+    "-q",
+    "--bare",
+    "-b",
+    "main",
+    `${root}/remotes/empty.git`,
+  ]);
+  await git(root, [
+    "clone",
+    "-q",
+    `${root}/remotes/empty.git`,
+    `${dev}/empty-remote`,
+  ]);
   await git(root, ["init", "-q", "-b", "main", `${dev}/no-commits`]);
   const repos = byName(await scanned(dev, tmp));
   assertEquals(repos["empty-remote"].judgedBy, "none");
@@ -346,7 +439,8 @@ Deno.test("a remote with no branches, and a repo with no commits, are not checke
 });
 
 Deno.test({
-  name: "a remote that never answers times out, a repo past the deadline is not checked, and no temp repo is left",
+  name:
+    "a remote that never answers times out, a repo past the deadline is not checked, and no temp repo is left",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -364,7 +458,12 @@ Deno.test({
       await git(`${dev}/${name}`, ["remote", "add", "origin", url]);
     }
     const started = Date.now();
-    const scan = await scanFolder(dev, { perRemoteMs: 300, deadlineMs: 450, concurrency: 1, tmpDir: tmp });
+    const scan = await scanFolder(dev, {
+      perRemoteMs: 300,
+      deadlineMs: 450,
+      concurrency: 1,
+      tmpDir: tmp,
+    });
     const took = Date.now() - started;
     listener.close();
     for (const c of conns) c.close();
@@ -396,7 +495,12 @@ Deno.test("run judges its own scan and stores no scan", async () => {
 Deno.test("run's result says what it couldn't check and when it scanned", async () => {
   const { root, dev } = await fixture();
   await repoWithRemote(root, "broken", daysAgo(100));
-  await git(`${dev}/broken`, ["remote", "set-url", "origin", `${root}/remotes/missing.git`]);
+  await git(`${dev}/broken`, [
+    "remote",
+    "set-url",
+    "origin",
+    `${root}/remotes/missing.git`,
+  ]);
   let data: Record<string, unknown> = {};
   await model.methods.run.execute(RunArgsSchema.parse({ folder: dev }), {
     globalArgs: SETTINGS,
@@ -415,26 +519,60 @@ Deno.test("run's result says what it couldn't check and when it scanned", async 
 // The recipe, read the way @puddleworks/recipes reads it.
 const WORKFLOWS = new URL("../../workflows/", import.meta.url);
 // deno-lint-ignore no-explicit-any
-const readWorkflow = (f: string): any => parseYaml(Deno.readTextFileSync(new URL(f, WORKFLOWS)));
+const readWorkflow = (f: string): any =>
+  parseYaml(Deno.readTextFileSync(new URL(f, WORKFLOWS)));
 const RECIPE_KEYS = [
-  "id", "extension", "method", "definition", "dataName", "pattern", "readOnly", "inputs",
-  "fixed", "requester", "each", "template", "empty", "cacheFor", "source",
+  "id",
+  "extension",
+  "method",
+  "definition",
+  "dataName",
+  "pattern",
+  "readOnly",
+  "inputs",
+  "fixed",
+  "requester",
+  "each",
+  "template",
+  "empty",
+  "cacheFor",
+  "source",
 ];
 
 Deno.test("R1: one recipe answers both agreed phrases, with the agreed empty text", () => {
   const wf = readWorkflow("workflow-stale-repos-recipe.yaml");
   const tag = JSON.parse(wf.tags.puddlerouterRecipe);
-  for (const k of Object.keys(tag)) assert(RECIPE_KEYS.includes(k), `unknown recipe key ${k}`);
+  for (const k of Object.keys(tag)) {
+    assert(RECIPE_KEYS.includes(k), `unknown recipe key ${k}`);
+  }
   assertEquals(tag.id, "stale-repos");
   assertEquals(tag.extension, "@puddleworks/stale-repos");
-  const spec = JSON.parse(Deno.readTextFileSync(new URL("../../spec/outcome-spec.v1.json", import.meta.url)));
+  const spec = JSON.parse(
+    Deno.readTextFileSync(
+      new URL("../../spec/outcome-spec.v1.json", import.meta.url),
+    ),
+  );
   assertEquals(tag.empty, spec.specification.recipe.whenEmpty);
   const pattern = new RegExp(`^(?:${tag.pattern})$`, "i");
-  const phrases = spec.specification.recipe.examples.map((e: { phrase: string }) => e.phrase);
-  assertEquals(phrases.map((p: string) => pattern.exec(p)?.[1]), ["recently", "90"]);
-  assertEquals(pattern.exec("which git repos haven’t been updated in 90 days?")?.[1], "90");
-  assertEquals(pattern.test("why won't my git repos update recently please"), false);
-  assertEquals(pattern.test("which git repos haven't been updated in 0 days?"), false);
+  const phrases = spec.specification.recipe.examples.map((
+    e: { phrase: string },
+  ) => e.phrase);
+  assertEquals(phrases.map((p: string) => pattern.exec(p)?.[1]), [
+    "recently",
+    "90",
+  ]);
+  assertEquals(
+    pattern.exec("which git repos haven’t been updated in 90 days?")?.[1],
+    "90",
+  );
+  assertEquals(
+    pattern.test("why won't my git repos update recently please"),
+    false,
+  );
+  assertEquals(
+    pattern.test("which git repos haven't been updated in 0 days?"),
+    false,
+  );
   const step = wf.jobs[0].steps[0];
   assertEquals(step.task.methodName, "answer");
   assertEquals(step.task.inputs, { since: "${{ inputs.since }}" });
@@ -443,11 +581,19 @@ Deno.test("R1: one recipe answers both agreed phrases, with the agreed empty tex
 });
 
 Deno.test("every workflow uses stale-repos-model and declares its limits", () => {
-  for (const f of ["workflow-stale-repos.yaml", "workflow-stale-repos-scan.yaml", "workflow-stale-repos-recipe.yaml"]) {
+  for (
+    const f of [
+      "workflow-stale-repos.yaml",
+      "workflow-stale-repos-scan.yaml",
+      "workflow-stale-repos-recipe.yaml",
+    ]
+  ) {
     const wf = readWorkflow(f);
     assert(wf.tags.maxReruns && wf.tags.maxWallClock, f);
     for (const job of wf.jobs) {
-      for (const s of job.steps) assertEquals(s.task.modelIdOrName, "stale-repos-model", f);
+      for (const s of job.steps) {
+        assertEquals(s.task.modelIdOrName, "stale-repos-model", f);
+      }
     }
   }
   const scan = readWorkflow("workflow-stale-repos-scan.yaml");
@@ -456,7 +602,8 @@ Deno.test("every workflow uses stale-repos-model and declares its limits", () =>
 });
 
 Deno.test({
-  name: "a timed-out remote whose git helper leaves a child holding the pipe still ends on time",
+  name:
+    "a timed-out remote whose git helper leaves a child holding the pipe still ends on time",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -466,7 +613,10 @@ Deno.test({
     // macOS keychain.
     const bin = `${root}/bin`;
     await Deno.mkdir(bin);
-    await Deno.writeTextFile(`${bin}/git-remote-hang`, `#!/bin/sh\nsleep 30 &\necho $! > ${root}/held.pid\nsleep 30\n`);
+    await Deno.writeTextFile(
+      `${bin}/git-remote-hang`,
+      `#!/bin/sh\nsleep 30 &\necho $! > ${root}/held.pid\nsleep 30\n`,
+    );
     await Deno.chmod(`${bin}/git-remote-hang`, 0o755);
     await git(root, ["init", "-q", "-b", "main", `${dev}/held`]);
     await git(`${dev}/held`, ["remote", "add", "origin", "hang::x"]);
@@ -474,14 +624,23 @@ Deno.test({
     Deno.env.set("PATH", `${bin}:${path}`);
     try {
       const started = Date.now();
-      const scan = await scanFolder(dev, { perRemoteMs: 1500, deadlineMs: 10_000, concurrency: 1, tmpDir: tmp });
+      const scan = await scanFolder(dev, {
+        perRemoteMs: 1500,
+        deadlineMs: 10_000,
+        concurrency: 1,
+        tmpDir: tmp,
+      });
       const took = Date.now() - started;
       assertEquals(byName(scan).held.reason, "timed out");
       assert(took < 5000, `the scan took ${took} ms`);
       // The helper's own child is gone too, not left running.
       const pid = (await Deno.readTextFile(`${root}/held.pid`)).trim();
       // swamp-quality-ignore deno-command: checks a test process has ended
-      const ps = await new Deno.Command("ps", { args: ["-p", pid], stdout: "null", stderr: "null" }).output();
+      const ps = await new Deno.Command("ps", {
+        args: ["-p", pid],
+        stdout: "null",
+        stderr: "null",
+      }).output();
       assertEquals(ps.success, false, `process ${pid} is still running`);
     } finally {
       Deno.env.set("PATH", path);
