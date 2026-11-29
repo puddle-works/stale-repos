@@ -1,0 +1,30 @@
+id: 82c939fe-3262-464e-8cc3-922852904b44
+name: "@puddleworks/stale-repos-recipe"
+description: >-
+  Answer "give me a list of git repos that have not been updated recently" and
+  "which git repos haven't been updated in N days?" from the latest scan of
+  ~/dev, without calling a model. The puddlerouterRecipe tag is the recipe
+  puddlerouter reads; it calls the same method as this workflow's one step.
+version: 1
+tags:
+  maxReruns: "3"
+  maxWallClock: "1m"
+  puddlerouterRecipe: '{"id": "stale-repos", "extension": "@puddleworks/stale-repos", "pattern": "(?:give me a list of|which|list|show me|show) (?:the )?git repos (?:that )?(?:have not|haven''t|haven’t|havent) been updated (?:in (?:the last )?)?(recently|[1-9]\\d{0,3})(?: days)?[?.!]?", "dataName": "stale-{since}", "inputs": {"since": {"capture": 1, "as": "word"}}, "each": {"path": "items", "line": "{text}"}, "template": "{heading}\n{lines}\n{footer}", "empty": "Every git repo under ~/dev has had a commit in the last 30 days (or the number of days asked).", "source": {"url": "http://127.0.0.1:3002/requests/8474e7a4-522f-4bd3-af49-298d289d7159", "version": 1}}'
+inputs:
+  type: object
+  properties:
+    since:
+      type: string
+      description: '"recently" (30 days) or a whole number of days from 1 to 9999.'
+  required:
+    - since
+jobs:
+  - name: main
+    steps:
+      - name: answer
+        task:
+          type: model_method
+          modelIdOrName: stale-repos-model
+          methodName: answer
+          inputs:
+            since: ${{ inputs.since }}

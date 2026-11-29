@@ -42,7 +42,7 @@ Test it:
 ```bash
 DENO=$(swamp doctor extensions --json | jq -r '.denoPath')
 $DENO check extensions/models/stale_repos.ts
-$DENO test extensions/models/stale_repos_test.ts
+$DENO test --allow-read --allow-write --allow-run=git --allow-env --allow-net=127.0.0.1 extensions/models/
 ```
 
 CI (`.github/workflows/ci.yml`) runs the tests and a publish dry run. The

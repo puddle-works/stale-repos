@@ -12,3 +12,8 @@ models:
   - stale_repos.ts
 workflows:
   - workflow-stale-repos.yaml
+  - workflow-stale-repos-scan.yaml
+  - workflow-stale-repos-recipe.yaml
+labels:
+  - puddlerouter-recipe
+  - effects-read
