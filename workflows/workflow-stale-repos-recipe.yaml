@@ -9,7 +9,7 @@ version: 1
 tags:
   maxReruns: "3"
   maxWallClock: "1m"
-  puddlerouterRecipe: '{"id": "stale-repos", "extension": "@puddleworks/stale-repos", "pattern": "(?:give me a list of|which|list|show me|show) (?:the )?git repos (?:that )?(?:have not|haven''t|haven’t|havent) been updated (?:in (?:the last )?)?(recently|[1-9]\\d{0,3})(?: days)?[?.!]?", "dataName": "stale-{since}", "inputs": {"since": {"capture": 1, "as": "word"}}, "each": {"path": "items", "line": "{text}"}, "template": "{heading}\n{lines}\n{footer}", "empty": "Every git repo under ~/dev has had a commit in the last 30 days (or the number of days asked).", "source": {"url": "http://127.0.0.1:3002/requests/8474e7a4-522f-4bd3-af49-298d289d7159", "version": 1}}'
+  puddlerouterRecipe: '{"id": "stale-repos", "extension": "@puddleworks/stale-repos", "pattern": "(?:give me a list of|which|list|show me|show) (?:the )?git repos (?:that )?(?:have not|haven''t|haven’t|havent) been updated (?:in (?:the last )?)?(recently|[1-9]\\d{0,3})(?: days)?[?.!]?", "dataName": "stale-{since}", "inputs": {"since": {"capture": 1, "as": "word"}}, "each": {"path": "items", "line": "{text}"}, "template": "{heading}{lines}{footer}", "empty": "Every git repo under ~/dev has had a commit in the last 30 days (or the number of days asked).", "source": {"url": "http://127.0.0.1:3002/requests/8474e7a4-522f-4bd3-af49-298d289d7159", "version": 1}}'
 inputs:
   type: object
   properties:

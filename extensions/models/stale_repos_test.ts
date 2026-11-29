@@ -83,7 +83,9 @@ import {
 } from "jsr:@std/assert@1.0.19";
 import { parse as parseYaml } from "jsr:@std/yaml@1.3.0";
 import {
+  type Answer,
   answerData,
+  AnswerSchema,
   expandHome,
   judge,
   parseSince,
@@ -673,4 +675,155 @@ Deno.test("github.com https remotes read with gh's login instead of the keychain
     [],
   );
   assertEquals(credentialArgs("https://github.com/acme/widgets.git", null), []);
+});
+
+// The recipe end to end through the model's methods: what `scan` stores is
+// what `answer` reads, under the names the recipe tag uses.
+
+/** An in-memory data store and logger, standing in for swamp's. */
+function memoryContext() {
+  const store = new Map<string, Record<string, unknown>>();
+  const writes: Array<{ specName: string; name: string }> = [];
+  const logs: Array<{ level: string; message: string }> = [];
+  const log = (level: string) => (message: string) => {
+    logs.push({ level, message });
+  };
+  return {
+    store,
+    writes,
+    logs,
+    context: {
+      globalArgs: SETTINGS,
+      writeResource: (
+        specName: string,
+        name: string,
+        data: Record<string, unknown>,
+      ) => {
+        writes.push({ specName, name });
+        store.set(name, data);
+        return Promise.resolve({ name });
+      },
+      readResource: (name: string) => Promise.resolve(store.get(name) ?? null),
+      logger: {
+        info: log("info"),
+        warning: log("warning"),
+        error: log("error"),
+        debug: log("debug"),
+      },
+    },
+  };
+}
+
+Deno.test("the recipe answers from the scan the scan method stored", async () => {
+  const { root } = await fixture();
+  await repoWithRemote(root, "old", daysAgo(100));
+  await repoWithRemote(root, "new", daysAgo(2));
+  const home = Deno.env.get("HOME");
+  Deno.env.set("HOME", root);
+  try {
+    const { context, writes } = memoryContext();
+    await model.methods.scan.execute({ folder: "~/dev" }, context);
+    assertEquals(writes, [{ specName: "scan", name: "scan" }]);
+    await model.methods.answer.execute({ since: "90" }, context);
+    assertEquals(writes[1], { specName: "answer", name: "stale-90" });
+    const tag = JSON.parse(
+      readWorkflow("workflow-stale-repos-recipe.yaml").tags.puddlerouterRecipe,
+    );
+    assertEquals(tag.dataName.replace("{since}", "90"), writes[1].name);
+    const answer = AnswerSchema.parse(await context.readResource("stale-90"));
+    assertEquals(answer.days, 90);
+    assertMatch(answer.items[0].text, /^old: .*, 100 days ago$/);
+    assertEquals(answer.items.length, 1);
+    let threw = false;
+    try {
+      await model.methods.answer.execute({ since: "0" }, context);
+    } catch {
+      threw = true;
+    }
+    assert(threw, "since 0 must be refused");
+    assertEquals(writes.length, 2);
+  } finally {
+    if (home === undefined) Deno.env.delete("HOME");
+    else Deno.env.set("HOME", home);
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("a stored scan that can't be read is answered as no scan, with a warning", async () => {
+  const { context, store, logs } = memoryContext();
+  store.set("scan", { folder: "/somewhere", repos: "not a list" });
+  await model.methods.answer.execute({ since: "recently" }, context);
+  const answer = AnswerSchema.parse(store.get("stale-recently"));
+  assertMatch(answer.items[0].text, /^No scan of ~\/dev yet/);
+  assert(
+    logs.some((l) => l.level === "warning" && /scan/.test(l.message)),
+    "a warning says the stored scan could not be read",
+  );
+});
+
+/** The recipe's text, filled the way @puddleworks/recipes fills a template. */
+function recipeText(answer: Answer): string {
+  const tag = JSON.parse(
+    readWorkflow("workflow-stale-repos-recipe.yaml").tags.puddlerouterRecipe,
+  );
+  if (answer.items.length === 0) return tag.empty;
+  const fill = (t: string, v: Record<string, unknown>) =>
+    t.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
+  const lines = answer.items.map((i) => fill(tag.each.line, i)).join("\n");
+  return fill(tag.template, { ...answer, lines });
+}
+
+Deno.test("the recipe's text has no blank first or last line", () => {
+  const noScan = recipeText(answerData(null, "recently", new Date(), HOME));
+  assertMatch(noScan, /^No scan of ~\/dev yet[^\n]*$/);
+  const listed = recipeText(answerData(
+    freshScan([
+      { name: "a", newestCommitAt: daysAgo(100), judgedBy: "remote" },
+      {
+        name: "b",
+        newestCommitAt: null,
+        judgedBy: "none",
+        reason: "timed out",
+      },
+    ]),
+    "recently",
+    new Date(),
+    HOME,
+  ));
+  const lines = listed.split("\n");
+  assertMatch(lines[0], /^1 of 1 git repos under ~\/dev/);
+  assertMatch(lines[1], /^a: .*, 100 days ago$/);
+  assertEquals(lines[2], "Not checked: b (timed out).");
+  assertMatch(lines[3], /^Scanned /);
+  assertEquals(lines.length, 4);
+});
+
+Deno.test("a checkout's own core.sshCommand is used in batch mode, and a credential in git's error is not stored", async () => {
+  const { root, dev, tmp } = await fixture();
+  const ssh = `${root}/my-ssh`;
+  await Deno.writeTextFile(
+    ssh,
+    `#!/bin/sh\necho "$@" >> ${root}/ssh.log\necho "fatal: could not read https://me:s3cret-token@git.example.com/x.git" >&2\nexit 1\n`,
+  );
+  await Deno.chmod(ssh, 0o755);
+  await git(root, ["init", "-q", "-b", "main", `${dev}/keyed`]);
+  await git(`${dev}/keyed`, [
+    "remote",
+    "add",
+    "origin",
+    "ssh://git@git.example.com/x.git",
+  ]);
+  await git(`${dev}/keyed`, ["config", "core.sshCommand", ssh]);
+  const scan = await scanned(dev, tmp);
+  const keyed = byName(scan).keyed;
+  assertEquals(keyed.judgedBy, "none");
+  const called = await Deno.readTextFile(`${root}/ssh.log`);
+  assertStringIncludes(called, "BatchMode=yes");
+  assertStringIncludes(called, "git.example.com");
+  assert(
+    !JSON.stringify(scan).includes("s3cret-token"),
+    `the stored reason has the token: ${keyed.reason}`,
+  );
+  assertStringIncludes(keyed.reason ?? "", "https://git.example.com/x.git");
+  await Deno.remove(root, { recursive: true });
 });

@@ -156,9 +156,11 @@ const DEFAULTS: ScanOptions = {
   concurrency: 16,
 };
 
+const BATCH_SSH = "-o BatchMode=yes -o ConnectTimeout=10";
+
 const GIT_ENV = {
   GIT_TERMINAL_PROMPT: "0",
-  GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o ConnectTimeout=10",
+  GIT_SSH_COMMAND: `ssh ${BATCH_SSH}`,
 };
 
 interface GitOut {
@@ -173,7 +175,11 @@ interface GitOut {
  * a credential helper, ssh) would otherwise outlive it and hold the output
  * pipes open, so the call would never end.
  */
-async function git(args: string[], signal: AbortSignal): Promise<GitOut> {
+async function git(
+  args: string[],
+  signal: AbortSignal,
+  env: Record<string, string> = GIT_ENV,
+): Promise<GitOut> {
   const failed = (stderr: string): GitOut => ({
     ok: false,
     stdout: "",
@@ -185,7 +191,7 @@ async function git(args: string[], signal: AbortSignal): Promise<GitOut> {
     // swamp-quality-ignore deno-command: runs git, only to read
     child = new Deno.Command("git", {
       args,
-      env: GIT_ENV,
+      env,
       stdin: "null",
       stdout: "piped",
       stderr: "piped",
@@ -258,7 +264,8 @@ function findGh(): string | null {
     "/usr/local/bin",
   ];
   ghPath = null;
-  for (const dir of dirs.filter((d) => d)) {
+  // Only absolute dirs: git runs gh from inside the checkout, not from here.
+  for (const dir of dirs.filter((d) => d.startsWith("/"))) {
     try {
       if (Deno.statSync(`${dir}/gh`).isFile) {
         ghPath = `${dir}/gh`;
@@ -273,7 +280,9 @@ function firstLine(text: string): string {
   const line =
     text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ??
       "git failed";
-  return line.replace(/^fatal:\s*/, "").slice(0, 200);
+  // A URL with a login in it (https://user:token@host) loses the login.
+  return line.replace(/^fatal:\s*/, "").replace(/:\/\/[^@\/\s]+@/g, "://")
+    .slice(0, 200);
 }
 
 const NEWEST = [
@@ -319,9 +328,18 @@ async function checkRepo(
     };
   }
   const creds = credentialArgs(origin.stdout, findGh());
+  // The checkout's own ssh command (core.sshCommand) is kept, in batch mode.
+  const own = await git(
+    ["-C", dir, "config", "--get", "core.sshCommand"],
+    signal,
+  );
+  const env = own.ok && own.stdout
+    ? { ...GIT_ENV, GIT_SSH_COMMAND: `${own.stdout} ${BATCH_SSH}` }
+    : GIT_ENV;
   const heads = await git(
     ["-C", dir, ...creds, "ls-remote", "--heads", "origin"],
     signal,
+    env,
   );
   if (signal.aborted) return none("");
   if (!heads.ok) return none(firstLine(heads.stderr));
@@ -330,18 +348,22 @@ async function checkRepo(
   try {
     const init = await git(["init", "-q", "--bare", bare], signal);
     if (!init.ok) return none(firstLine(init.stderr));
-    const fetched = await git([
-      "-C",
-      bare,
-      ...creds,
-      "fetch",
-      "-q",
-      "--depth=1",
-      "--filter=tree:0",
-      "--no-tags",
-      resolveUrl(origin.stdout, dir),
-      "+refs/heads/*:refs/heads/*",
-    ], signal);
+    const fetched = await git(
+      [
+        "-C",
+        bare,
+        ...creds,
+        "fetch",
+        "-q",
+        "--depth=1",
+        "--filter=tree:0",
+        "--no-tags",
+        resolveUrl(origin.stdout, dir),
+        "+refs/heads/*:refs/heads/*",
+      ],
+      signal,
+      env,
+    );
     if (signal.aborted) return none("");
     if (!fetched.ok) return none(firstLine(fetched.stderr));
     const newest = await git(["-C", bare, ...NEWEST], signal);
@@ -577,12 +599,14 @@ export function answerData(
     );
   }
   const r = render(judge({ ...scan, folder: dev }, days, now, home));
+  // The recipe's template is "{heading}{lines}{footer}", so the line breaks
+  // around the list are here, and a lone line has none.
   return {
     days,
     scannedAt: scan.scannedAt,
-    heading: r.heading,
+    heading: r.heading ? `${r.heading}\n` : "",
     items: r.lines.map((text) => ({ text })),
-    footer: r.footer,
+    footer: r.footer ? `\n${r.footer}` : "",
   };
 }
 
@@ -606,6 +630,10 @@ interface MethodContext {
     data: Record<string, unknown>,
   ) => Promise<{ name: string }>;
   readResource?: (name: string) => Promise<Record<string, unknown> | null>;
+  logger?: {
+    info: (message: string, props?: Record<string, unknown>) => void;
+    warning: (message: string, props?: Record<string, unknown>) => void;
+  };
 }
 
 const ScanArgsSchema = z.object({
@@ -654,8 +682,15 @@ export const model = {
         "List the git repos checked out directly under a folder whose remote has had no commit in the last N days, judged by the commits on the remote, not by the checkout.",
       arguments: RunArgsSchema,
       execute: async (args: RunArgs, context: MethodContext) => {
+        context.logger?.info("Checking {folder} for {days} days", {
+          folder: args.folder,
+          days: args.days,
+        });
         const items = await behaviour.run(args, context.globalArgs);
         const rows = items as Row[];
+        context.logger?.info("Found {stale} stale", {
+          stale: rows.filter((r) => r.kind === "stale").length,
+        });
         const { heading, footer } = render(rows);
         const scanRow = rows.find((r) => r.kind === "scan");
         const result: Result = {
@@ -678,7 +713,23 @@ export const model = {
         args: z.infer<typeof ScanArgsSchema>,
         context: MethodContext,
       ) => {
+        context.logger?.info("Scanning {folder}", { folder: args.folder });
         const scan = await scanFolder(expandHome(args.folder));
+        const none = scan.repos.filter((r) => r.judgedBy === "none");
+        context.logger?.info(
+          "Scanned {total} repos, {notChecked} not checked",
+          {
+            total: scan.repos.length,
+            notChecked: none.length,
+          },
+        );
+        const cut = none.filter((r) => r.reason === "scan deadline").length;
+        if (cut > 0) {
+          context.logger?.warning(
+            "The scan deadline cut off {cut} repos; they are not checked",
+            { cut },
+          );
+        }
         const handle = await context.writeResource("scan", "scan", scan);
         return { dataHandles: [handle] };
       },
@@ -696,11 +747,21 @@ export const model = {
           ? await context.readResource("scan")
           : null;
         const parsed = ScanSchema.safeParse(stored);
+        if (stored && !parsed.success) {
+          context.logger?.warning(
+            "The stored scan could not be read, so it is answered as no scan: {error}",
+            { error: parsed.error.message },
+          );
+        }
         const data = answerData(
           parsed.success ? parsed.data : null,
           args.since,
           new Date(),
         );
+        context.logger?.info("Answered {since} with {lines} lines", {
+          since: args.since,
+          lines: data.items.length,
+        });
         const handle = await context.writeResource(
           "answer",
           `stale-${args.since}`,
