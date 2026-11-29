@@ -1,0 +1,70 @@
+{
+  "criteria": [
+    {
+      "id": "R1",
+      "tests": [
+        "R1: one recipe answers both agreed phrases, with the agreed empty text",
+        "the recipe answers from the scan the scan method stored",
+        "the recipe's text has no blank first or last line",
+        "every workflow uses stale-repos-model and declares its limits"
+      ]
+    },
+    {
+      "id": "AC1",
+      "tests": [
+        "AC1: a checkout months behind a remote with a commit last week is not stale"
+      ]
+    },
+    {
+      "id": "AC2",
+      "tests": [
+        "AC2: with 90 days only repos with no remote commit in 90 days are listed",
+        "the recipe answers from the scan the scan method stored",
+        "since is recently (30) or a whole number from 1 to 9999, and nothing else"
+      ]
+    },
+    {
+      "id": "AC3",
+      "tests": [
+        "AC3: stale repos are oldest first, with name, date and days since",
+        "the recipe's text has no blank first or last line"
+      ]
+    },
+    {
+      "id": "AC4",
+      "tests": [
+        "AC4: a repo with no origin is judged by its local branches and marked"
+      ]
+    },
+    {
+      "id": "AC5",
+      "tests": [
+        "AC5: a remote that can't be read is not checked, with the reason, and never stale or fresh",
+        "a remote that never answers times out, a repo past the deadline is not checked, and no temp repo is left",
+        "a remote with no branches, and a repo with no commits, are not checked with their reasons",
+        "a timed-out remote whose git helper leaves a child holding the pipe still ends on time",
+        "a checkout's own core.sshCommand is used in batch mode, and a credential in git's error is not stored",
+        "run's result says what it couldn't check and when it scanned"
+      ]
+    },
+    {
+      "id": "AC6",
+      "tests": [
+        "AC6: linked worktrees are not listed"
+      ]
+    },
+    {
+      "id": "AC7",
+      "tests": [
+        "AC7: a scan changes no checkout's branches, remote-tracking refs or files"
+      ]
+    },
+    {
+      "id": "AC8",
+      "tests": [
+        "AC8: when every repo is checked and fresh, the answer has no items, so the agreed empty text shows",
+        "the empty text is never shown for an old scan, no scan, another folder, or nothing checked"
+      ]
+    }
+  ]
+}

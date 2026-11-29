@@ -1,0 +1,63 @@
+{
+  "apiVersion": "puddleworks.dev/app-spec/v1",
+  "kind": "AppSpec",
+  "name": "stale-repos",
+  "title": "Git repos not updated recently",
+  "specification": {
+    "purpose": "List the git repos checked out directly under a folder whose remote has had no commit in the last N days, judged by the commits on the remote, not by the checkout, from a scan of the remotes that runs daily and on demand.",
+    "inputs": [
+      {
+        "name": "days",
+        "type": "integer",
+        "description": "How many days without a commit on the remote counts as not updated: a whole number from 1 to 9999.",
+        "required": false,
+        "default": 30
+      },
+      {
+        "name": "folder",
+        "type": "string",
+        "description": "The folder whose direct subfolders are checked for git repos.",
+        "required": false,
+        "default": "~/dev"
+      }
+    ],
+    "output": "How many repos are stale, then one line per stale repo, oldest first: folder name, date of its newest commit on the remote (any branch) and how many days ago that was, marked when it has no origin remote and was judged by its local branches; then the repos that could not be checked, each with the reason; and when the scan ran. A scan of the remotes runs daily on a schedule and can be run by hand; the answer reads the latest scan, so it takes well under the router's 10 s.",
+    "outOfScope": [
+      "Repositories nested deeper than one level under the folder",
+      "GitHub repositories with no checkout here",
+      "Pulling, fetching into, archiving, deleting or otherwise changing any repository or checkout",
+      "Uncommitted or unpushed work in a checkout",
+      "A separate recipe pack"
+    ],
+    "settings": [],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "give me a list of git repos that have not been updated recently",
+          "answer": "How many git repos under ~/dev have had no commit on their remote in the last 30 days, then one line per repo, oldest first: folder name, date of newest commit and days since; then any not checked, with why."
+        },
+        {
+          "phrase": "which git repos haven't been updated in 90 days?",
+          "answer": "The same, for 90 days."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "days",
+          "shape": "int"
+        }
+      ],
+      "whenEmpty": "Every git repo under ~/dev has had a commit in the last 30 days (or the number of days asked)."
+    },
+    "recordedBy": "Mark Ellens",
+    "recordedAt": "2026-11-27T16:57:20.308Z"
+  },
+  "delivery": {
+    "method": "packaged_script"
+  },
+  "source": {
+    "url": "http://127.0.0.1:3002/requests/8474e7a4-522f-4bd3-af49-298d289d7159",
+    "version": 1,
+    "specHash": "08743cfb81dc4d70069df902211a9d68683e84a498e5c1f212887941c1b72dd8"
+  }
+}

@@ -1,60 +1,91 @@
-# puddle-template
+# Git repos not updated recently
 
-Template for a puddle repo ([ADR-004][adr]): one repo per puddle, created from
-this one. A repo made from it passes `make test` and a publish dry run before
-anything is written.
+List the git repos checked out directly under a folder whose remote has had no commit in the last N days, judged by the commits on the remote, not by the checkout, from a scan of the remotes that runs daily and on demand.
 
-## What is in it
+## For the user
 
-| Path | What it is |
-|---|---|
-| `.swamp.yaml`, `.gitignore`, `CLAUDE.md` | Swamp repo files from `swamp repo init` |
-| `extensions/models/` | The puddle's extension and its tests. Ships with a placeholder `example.ts` |
-| `workflows/` | Swamp workflows. Each one needs a `workflow-*.yaml` file name, its own UUID `id`, and `maxReruns` and `maxWallClock` tags. swamp skips a file without the name or the id |
-| `manifest.yaml` | The extension's publish manifest (placeholder; `models:` lists bare file names) |
-| `contracts.ts` | Maps model instances that workflows read to the data they write |
-| `Makefile`, `puddle.mk` | `make test`, `contracts-check`, `guardrails-check`, `publish` |
-| `.github/workflows/ci.yml` | Tests plus the reusable checks and publish dry run from [puddle-tooling][tooling] |
-| `optional/launcher/` | Containerfile skeleton for a puddle that ships a launcher |
+Your builder will give you a one-line command to run it. It asks for the values below.
 
-## Make a puddle from it
+| What to enter | Kind | Default |
+|---|---|---|
+| How many days without a commit on the remote counts as not updated: a whole number from 1 to 9999. | integer | `30` |
+| The folder whose direct subfolders are checked for git repos. | string | `"~/dev"` |
 
-Click **Use this template** on GitHub, or:
+**You get:** How many repos are stale, then one line per stale repo, oldest first: folder name, date of its newest commit on the remote (any branch) and how many days ago that was, marked when it has no origin remote and was judged by its local branches; then the repos that could not be checked, each with the reason; and when the scan ran. A scan of the remotes runs daily on a schedule and can be run by hand; the answer reads the latest scan, so it takes well under the router's 10 s.
 
-```sh
-gh repo create puddle-works/<slug> --template puddle-works/puddle-template --private
+## The scan, the schedule and the recipe
+
+Asking the router "give me a list of git repos that have not been updated
+recently" or "which git repos haven't been updated in 90 days?" runs the
+`stale-repos` recipe. It calls the `answer` method, which judges the latest
+stored scan of `~/dev` against now. It doesn't touch the network, so it answers
+in about a second. If it says "No scan of ~/dev yet", no scan has been stored
+yet.
+
+The scan is the `@puddleworks/stale-repos-scan` workflow. It reads each remote's
+newest commit on any branch (`git ls-remote`, then a shallow fetch into a
+throwaway bare repo) and stores it as the `scan` resource. It changes nothing in
+any checkout. It runs daily at 07:00, but only while `swamp serve` is running; a
+run missed while serve was down is caught up once, within 20 hours. An answer
+from a scan more than 36 hours old says so. To scan now:
+
+```bash
+swamp workflow run @puddleworks/stale-repos-scan
 ```
 
-Then replace the placeholders:
+Each remote gets 12 s and the whole scan 50 s; a repo that runs out of time is
+listed as not checked, with the reason, and is never called stale or fresh.
 
-1. Rename the extension in `manifest.yaml`, `extensions/models/` and `contracts.ts`
-   (delete `example.ts`, its test and `workflows/workflow-example.yaml` once
-   yours exist).
-2. Rewrite this README and the puddle section of `CLAUDE.md`.
-3. Set `visibility:` in `manifest.yaml` (and `visibility:` in `ci.yml`). The repo's
-   visibility follows the extension's.
-4. Add the `SWAMP_API_KEY` and `SWAMP_SIGNIN_TOKEN` repository secrets (see
-   [puddle-tooling][tooling]) so the publish dry run can run.
-5. Run `swamp repo init --force --tool claude` so the repo gets its own `repoId`.
+How remotes are read:
 
-## A web UI
+- github.com https remotes use gh's existing login (`gh auth git-credential`),
+  set on the git command line only. gh must be on PATH or in `/opt/homebrew/bin`
+  or `/usr/local/bin`.
+- Other https remotes use git's own credential helpers. On a Mac that can mean
+  the keychain, which may wait on a prompt no one sees; such a remote times out
+  and is listed as not checked.
+- ssh remotes run in batch mode, so they never prompt. A checkout's own
+  `core.sshCommand` is kept.
+- A user name or token written into a remote URL is removed from any error
+  stored or shown.
 
-A web UI is Preact rendered on the server, written with `h()` in `.ts`, because
-the swamp registry rejects `.tsx`. Capture's page works this way ([ADR-006][ui]).
+## For the builder
 
-## Checks
+First draft generated by puddleworks-factory from the app spec `stale-repos`.
+See [CLAUDE.md](CLAUDE.md) for the bounded purpose and what is out of scope.
 
-```sh
-make test
-make contracts-check
-make guardrails-check
-make publish VISIBILITY=private DRY_RUN=1   # stops after the dry run
+Spec: [where it was agreed](http://127.0.0.1:3002/requests/8474e7a4-522f-4bd3-af49-298d289d7159), version 1, hash `08743cfb81dc4d70069df902211a9d68683e84a498e5c1f212887941c1b72dd8`.
+
+- Extension: `@puddleworks/stale-repos` in `extensions/models/stale_repos.ts`
+- Entry point: workflow `@puddleworks/stale-repos` in
+  `workflows/workflow-stale-repos.yaml`
+- Delivery method: `packaged_script`
+
+Create the model instance the workflow runs:
+
+```bash
+swamp model create @puddleworks/stale-repos stale-repos-model
 ```
 
-`puddle.mk` fetches the checks from the puddle-tooling release named by
-`TOOLING_REF` (default `v0.1.1`). Move to a newer release by changing it there
-and the `@vX.Y.Z` and `tooling-ref` in `ci.yml` together.
+Run it:
 
-[adr]: https://github.com/puddle-works/puddleworks-apps/blob/main/docs/adr/ADR-004-one-repo-per-puddle.md
-[tooling]: https://github.com/puddle-works/puddle-tooling
-[ui]: https://github.com/puddle-works/puddleworks-capture/blob/main/docs/adr/ADR-006-preact-on-the-server.md
+```bash
+swamp workflow run @puddleworks/stale-repos
+```
+
+Test it:
+
+```bash
+DENO=$(swamp doctor extensions --json | jq -r '.denoPath')
+$DENO check extensions/models/stale_repos.ts
+$DENO test --allow-read --allow-write --allow-run --allow-env --allow-net=127.0.0.1 extensions/models/
+```
+
+The tests need `--allow-run` without a list: the scan kills a timed-out git
+together with the helpers it started (`Deno.kill` on its process group), and
+Deno allows that only with unscoped run access.
+
+
+CI (`.github/workflows/ci.yml`) runs the tests and a publish dry run. The
+dry run needs two repository secrets, `SWAMP_API_KEY` and
+`SWAMP_SIGNIN_TOKEN`: `swamp auth token create` prints both.

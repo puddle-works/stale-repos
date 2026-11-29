@@ -1,0 +1,26 @@
+id: 5ad97b0d-205c-4150-9583-73b738d81bd2
+name: "@puddleworks/stale-repos-scan"
+description: >-
+  Scan the git repos directly under ~/dev and store each remote's newest commit
+  date, which the recipe answers from. Runs daily at 07:00 under swamp serve,
+  catching up a run missed while serve was down; run it by hand for a fresh
+  scan. It only reads: nothing in any checkout changes.
+version: 1
+tags:
+  maxReruns: "3"
+  maxWallClock: "2m"
+trigger:
+  schedule: "0 7 * * *"
+  catchUp:
+    policy: latest
+    maxDelay: 20h
+jobs:
+  - name: main
+    steps:
+      - name: scan
+        task:
+          type: model_method
+          modelIdOrName: stale-repos-model
+          methodName: scan
+          inputs:
+            folder: "~/dev"

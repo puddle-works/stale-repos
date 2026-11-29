@@ -1,12 +1,19 @@
 manifestVersion: 1
-name: "@puddleworks/puddle-template"
-version: "2026.10.26.1"
-description: "Placeholder extension from the puddle template. Replaced by the puddle's own."
-visibility: private
+name: "@puddleworks/stale-repos"
+version: "2026.11.29.1"
+description: "List the git repos checked out directly under a folder whose remote has had no commit in the last N days, judged by the commits on the remote, not by the checkout, from a scan of the remotes that runs daily and on demand."
+repository: "https://github.com/puddle-works/stale-repos"
+license: MIT
+visibility: public
 additionalFiles:
   - README.md
   - LICENSE
 models:
-  - example.ts
+  - stale_repos.ts
 workflows:
-  - workflow-example.yaml
+  - workflow-stale-repos.yaml
+  - workflow-stale-repos-scan.yaml
+  - workflow-stale-repos-recipe.yaml
+labels:
+  - puddlerouter-recipe
+  - effects-read

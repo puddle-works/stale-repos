@@ -1,0 +1,125 @@
+{
+  "format": "puddleworks.dev/outcome-spec/v1",
+  "request": {
+    "id": "8474e7a4-522f-4bd3-af49-298d289d7159",
+    "title": "Recipe wanted: give me a list of git repos that have not been updated recently",
+    "initialDescription": "give me a list of git repos that have not been updated recently\n\npuddlerouter routed this turn deterministic, but no built-in recipe or\nallowlisted extension could answer it.\nSearched for: git repos updated recently\nFound: @swamp/git, @webframp/github-issue-lifecycle, @webframp/gitlab-datastore-bootstrap\nLogged by puddlerouter (puddlerouter:4b4923a378da04e6).",
+    "currentProcess": "",
+    "requestedPhrase": "give me a list of git repos that have not been updated recently",
+    "url": "http://127.0.0.1:3002/requests/8474e7a4-522f-4bd3-af49-298d289d7159"
+  },
+  "specification": {
+    "version": 1,
+    "problemStatement": "I ask which of my local git repos haven't been updated recently, and the question goes to a model. No existing method can answer it: @swamp/git works on one repository at a time, and @webframp/github list_repos covers only my first 30 personal GitHub repos, with no org repos and no date filter. A checkout's own state is also the wrong thing to judge by: a repo can have fresh commits on its remote while the checkout here hasn't been pulled.",
+    "desiredOutcome": "A small read-only @puddleworks extension that lists the git repos checked out directly under ~/dev whose repository has had no commit in the last N days (30 unless I say otherwise), judged by the commits on the repository's remote, not by the checkout. The same extension ships the recipe, so the router answers the phrases without a model. No separate recipe pack.",
+    "scope": {
+      "in": [
+        "One read-only method that takes a folder (default ~/dev) and a number of days (default 30) and looks at each git repository directly under that folder",
+        "For each repository, its newest commit on any branch of its origin remote as the remote has it now, not as the checkout last fetched it",
+        "A repository with no origin remote is judged by its newest commit on any local branch, and its line says it has no remote",
+        "A repository whose remote can't be read is listed apart as not checked, with the reason; it is not judged from the checkout",
+        "Linked worktrees (a .git file, not a .git folder) are skipped: they belong to a repository listed under its main checkout",
+        "A recipe in the same extension: \"give me a list of git repos that have not been updated recently\" uses 30 days; \"which git repos haven't been updated in 90 days?\" and similar take the number of days",
+        "The answer: how many repos are stale, then one line per repo, oldest first: its folder name, the date of its newest commit and how many days ago that was; then any not checked, with why"
+      ],
+      "out": [
+        "Repositories nested deeper than one level under the folder",
+        "GitHub repositories with no checkout here",
+        "Pulling, fetching into, archiving, deleting or otherwise changing any repository or checkout",
+        "Uncommitted or unpushed work in a checkout",
+        "A separate recipe pack"
+      ]
+    },
+    "constraints": [
+      "Read-only: it changes nothing in any checkout, including its refs, so no fetch or pull into it; reading the remote over the network is fine",
+      "Its manifest labels include effects-read and not effects-write, so the router runs the recipe without asking",
+      "The days come from the turn only as a whole number from 1 to 9999; nothing else from the turn reaches a command",
+      "Finishes within a minute for about 60 repositories"
+    ],
+    "assumptions": [
+      "git is installed, and remotes that need credentials can be read with the ones already set up on this Mac",
+      "\"Updated\" means a commit, by anyone, on any branch of the remote"
+    ],
+    "acceptanceCriteria": [
+      {
+        "id": "R1",
+        "text": "\"give me a list of git repos that have not been updated recently\" is answered by a recipe, with no LLM call, as the recipe's examples describe."
+      },
+      {
+        "id": "AC1",
+        "text": "A repo whose checkout is months behind but whose remote had a commit last week is not listed as stale."
+      },
+      {
+        "id": "AC2",
+        "text": "\"which git repos haven't been updated in 90 days?\" lists only repos with no commit on their remote in the last 90 days."
+      },
+      {
+        "id": "AC3",
+        "text": "Repos are listed oldest first, each with folder name, date of newest commit and days since."
+      },
+      {
+        "id": "AC4",
+        "text": "A repo with no origin remote is judged by its local branches and marked as having no remote."
+      },
+      {
+        "id": "AC5",
+        "text": "A repo whose remote can't be read is listed as not checked with the reason, not as stale or fresh."
+      },
+      {
+        "id": "AC6",
+        "text": "Linked worktrees under ~/dev are not listed."
+      },
+      {
+        "id": "AC7",
+        "text": "After it runs, no checkout's branches, remote-tracking refs or files have changed."
+      },
+      {
+        "id": "AC8",
+        "text": "When every repo has a commit within the period, the answer says so."
+      }
+    ],
+    "recipe": {
+      "examples": [
+        {
+          "phrase": "give me a list of git repos that have not been updated recently",
+          "answer": "How many git repos under ~/dev have had no commit on their remote in the last 30 days, then one line per repo, oldest first: folder name, date of newest commit and days since; then any not checked, with why."
+        },
+        {
+          "phrase": "which git repos haven't been updated in 90 days?",
+          "answer": "The same, for 90 days."
+        }
+      ],
+      "pieces": [
+        {
+          "name": "days",
+          "shape": "int"
+        }
+      ],
+      "whenEmpty": "Every git repo under ~/dev has had a commit in the last 30 days (or the number of days asked).",
+      "candidateExtensions": [
+        "@swamp/git"
+      ]
+    },
+    "effects": {
+      "kind": "read",
+      "changes": []
+    }
+  },
+  "agreement": {
+    "agreedBy": {
+      "name": "Mark Ellens",
+      "email": ""
+    },
+    "agreedAt": "2026-11-27T16:57:20.308Z",
+    "specHash": "08743cfb81dc4d70069df902211a9d68683e84a498e5c1f212887941c1b72dd8"
+  },
+  "participants": [
+    {
+      "role": "outcome_owner",
+      "name": "Mark Ellens",
+      "email": ""
+    }
+  ],
+  "openQuestions": [],
+  "exportedAt": "2026-11-27T16:57:20.308Z"
+}
