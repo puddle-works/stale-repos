@@ -648,3 +648,29 @@ Deno.test({
     }
   },
 });
+
+Deno.test("github.com https remotes read with gh's login instead of the keychain; others are left alone", async () => {
+  const { credentialArgs } = await import("./stale_repos.ts");
+  assertEquals(
+    credentialArgs("https://github.com/acme/widgets.git", "/bin/gh"),
+    [
+      "-c",
+      "credential.https://github.com.helper=",
+      "-c",
+      "credential.https://github.com.helper=!'/bin/gh' auth git-credential",
+    ],
+  );
+  assertEquals(
+    credentialArgs("https://gitlab.com/acme/widgets.git", "/bin/gh"),
+    [],
+  );
+  assertEquals(
+    credentialArgs("git@github.com:acme/widgets.git", "/bin/gh"),
+    [],
+  );
+  assertEquals(
+    credentialArgs("https://github.com.evil.example/x", "/bin/gh"),
+    [],
+  );
+  assertEquals(credentialArgs("https://github.com/acme/widgets.git", null), []);
+});

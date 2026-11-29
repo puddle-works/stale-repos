@@ -229,6 +229,46 @@ async function git(args: string[], signal: AbortSignal): Promise<GitOut> {
   }
 }
 
+/**
+ * git options that read a github.com https remote with gh's existing login
+ * (`gh auth git-credential`) instead of the configured credential helpers,
+ * which on a Mac may wait on a keychain prompt no one sees. They reset the
+ * helper list for github.com only, on this command line only; no git config
+ * changes. Without gh, or for any other remote, git's own helpers are used.
+ */
+export function credentialArgs(url: string, gh: string | null): string[] {
+  if (!gh || !/^https:\/\/github\.com\//i.test(url)) return [];
+  const quoted = `'${gh.replace(/'/g, `'\\''`)}'`;
+  return [
+    "-c",
+    "credential.https://github.com.helper=",
+    "-c",
+    `credential.https://github.com.helper=!${quoted} auth git-credential`,
+  ];
+}
+
+let ghPath: string | null | undefined;
+
+/** Where gh is: on PATH, or where Homebrew puts it, which a scheduled run's PATH may lack. */
+function findGh(): string | null {
+  if (ghPath !== undefined) return ghPath;
+  const dirs = [
+    ...(Deno.env.get("PATH") ?? "").split(":"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ];
+  ghPath = null;
+  for (const dir of dirs.filter((d) => d)) {
+    try {
+      if (Deno.statSync(`${dir}/gh`).isFile) {
+        ghPath = `${dir}/gh`;
+        break;
+      }
+    } catch { /* not here */ }
+  }
+  return ghPath;
+}
+
 function firstLine(text: string): string {
   const line =
     text.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ??
@@ -278,8 +318,9 @@ async function checkRepo(
       judgedBy: "local",
     };
   }
+  const creds = credentialArgs(origin.stdout, findGh());
   const heads = await git(
-    ["-C", dir, "ls-remote", "--heads", "origin"],
+    ["-C", dir, ...creds, "ls-remote", "--heads", "origin"],
     signal,
   );
   if (signal.aborted) return none("");
@@ -292,6 +333,7 @@ async function checkRepo(
     const fetched = await git([
       "-C",
       bare,
+      ...creds,
       "fetch",
       "-q",
       "--depth=1",

@@ -4,7 +4,7 @@ version: "2026.11.29.1"
 description: "List the git repos checked out directly under a folder whose remote has had no commit in the last N days, judged by the commits on the remote, not by the checkout, from a scan of the remotes that runs daily and on demand."
 repository: "https://github.com/puddle-works/stale-repos"
 license: MIT
-visibility: private
+visibility: public
 additionalFiles:
   - README.md
   - LICENSE
