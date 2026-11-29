@@ -158,25 +158,61 @@ interface GitOut {
   stderr: string;
 }
 
+/**
+ * Run git, reading only. git starts in its own process group, and on abort
+ * the whole group is killed: a helper git starts (git-remote-https waiting on
+ * a credential helper, ssh) would otherwise outlive it and hold the output
+ * pipes open, so the call would never end.
+ */
 async function git(args: string[], signal: AbortSignal): Promise<GitOut> {
+  const failed = (stderr: string): GitOut => ({ ok: false, stdout: "", stderr });
+  if (signal.aborted) return failed("aborted");
+  let child: Deno.ChildProcess;
   try {
     // swamp-quality-ignore deno-command: runs git, only to read
-    const out = await new Deno.Command("git", {
+    child = new Deno.Command("git", {
       args,
       env: GIT_ENV,
       stdin: "null",
       stdout: "piped",
       stderr: "piped",
-      signal,
-    }).output();
+      detached: true,
+    }).spawn();
+  } catch (e) {
+    return failed(e instanceof Error ? e.message : String(e));
+  }
+  const kill = () => {
+    try {
+      Deno.kill(-child.pid, "SIGKILL");
+    } catch {
+      try {
+        child.kill("SIGKILL");
+      } catch { /* already gone */ }
+    }
+  };
+  let onAbort = () => {};
+  const aborted = new Promise<null>((resolve) => {
+    onAbort = () => {
+      kill();
+      resolve(null);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  const done = child.output();
+  done.catch(() => {});
+  try {
+    const out = await Promise.race([done, aborted]);
+    if (!out || signal.aborted) return failed("aborted");
     const dec = new TextDecoder();
     return {
-      ok: out.success && !signal.aborted,
+      ok: out.success,
       stdout: dec.decode(out.stdout).trim(),
       stderr: dec.decode(out.stderr).trim(),
     };
   } catch (e) {
-    return { ok: false, stdout: "", stderr: e instanceof Error ? e.message : String(e) };
+    return failed(e instanceof Error ? e.message : String(e));
+  } finally {
+    signal.removeEventListener("abort", onAbort);
   }
 }
 

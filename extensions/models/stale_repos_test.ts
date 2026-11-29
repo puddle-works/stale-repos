@@ -454,3 +454,38 @@ Deno.test("every workflow uses stale-repos-model and declares its limits", () =>
   assertEquals(scan.trigger.schedule, "0 7 * * *");
   assertEquals(scan.trigger.catchUp.policy, "latest");
 });
+
+Deno.test({
+  name: "a timed-out remote whose git helper leaves a child holding the pipe still ends on time",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { root, dev, tmp } = await fixture();
+    // A remote helper (git-remote-hang) that starts a grandchild holding
+    // stderr and never exits, as git-remote-https does while waiting on the
+    // macOS keychain.
+    const bin = `${root}/bin`;
+    await Deno.mkdir(bin);
+    await Deno.writeTextFile(`${bin}/git-remote-hang`, `#!/bin/sh\nsleep 30 &\necho $! > ${root}/held.pid\nsleep 30\n`);
+    await Deno.chmod(`${bin}/git-remote-hang`, 0o755);
+    await git(root, ["init", "-q", "-b", "main", `${dev}/held`]);
+    await git(`${dev}/held`, ["remote", "add", "origin", "hang::x"]);
+    const path = Deno.env.get("PATH") ?? "";
+    Deno.env.set("PATH", `${bin}:${path}`);
+    try {
+      const started = Date.now();
+      const scan = await scanFolder(dev, { perRemoteMs: 1500, deadlineMs: 10_000, concurrency: 1, tmpDir: tmp });
+      const took = Date.now() - started;
+      assertEquals(byName(scan).held.reason, "timed out");
+      assert(took < 5000, `the scan took ${took} ms`);
+      // The helper's own child is gone too, not left running.
+      const pid = (await Deno.readTextFile(`${root}/held.pid`)).trim();
+      // swamp-quality-ignore deno-command: checks a test process has ended
+      const ps = await new Deno.Command("ps", { args: ["-p", pid], stdout: "null", stderr: "null" }).output();
+      assertEquals(ps.success, false, `process ${pid} is still running`);
+    } finally {
+      Deno.env.set("PATH", path);
+      await Deno.remove(root, { recursive: true });
+    }
+  },
+});
