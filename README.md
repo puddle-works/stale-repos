@@ -6,6 +6,14 @@ List the git repos checked out directly under a folder whose remote has had no c
 
 Your builder will give you a one-line command to run it. It asks for the values below.
 
+To set it up yourself, inside a swamp repo (`swamp repo init`):
+
+```bash
+swamp extension pull @puddleworks/stale-repos
+swamp model create @puddleworks/stale-repos stale-repos-model
+swamp workflow run @puddleworks/stale-repos --input folder=~/dev --input days=30
+```
+
 | What to enter | Kind | Default |
 |---|---|---|
 | How many days without a commit on the remote counts as not updated: a whole number from 1 to 9999. | integer | `30` |
@@ -31,6 +39,15 @@ from a scan more than 36 hours old says so. To scan now:
 
 ```bash
 swamp workflow run @puddleworks/stale-repos-scan
+```
+
+To scan another folder, pass it in. If the folder doesn't exist, the scan stops
+and says so. The recipe only answers from a scan of `~/dev`; for any other
+folder, run `@puddleworks/stale-repos`, which scans and answers in one go:
+
+```bash
+swamp workflow run @puddleworks/stale-repos-scan --input folder=~/code
+swamp workflow run @puddleworks/stale-repos --input folder=~/code --input days=30
 ```
 
 Each remote gets 12 s and the whole scan 50 s; a repo that runs out of time is
