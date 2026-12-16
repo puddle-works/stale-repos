@@ -41,14 +41,18 @@ from a scan more than 36 hours old says so. To scan now:
 swamp workflow run @puddleworks/stale-repos-scan
 ```
 
-To scan another folder, pass it in. If the folder doesn't exist, the scan stops
-and says so. The recipe only answers from a scan of `~/dev`; for any other
-folder, run `@puddleworks/stale-repos`, which scans and answers in one go:
+If `~/dev` doesn't exist, the scan stops and says so. To check another folder,
+run `@puddleworks/stale-repos`, which scans and answers in one go and leaves the
+stored scan alone:
 
 ```bash
-swamp workflow run @puddleworks/stale-repos-scan --input folder=~/code
 swamp workflow run @puddleworks/stale-repos --input folder=~/code --input days=30
 ```
+
+The scan workflow also takes `--input folder=<path>`, but it keeps only one
+stored scan, and the recipe answers only from a scan of `~/dev`. Scanning
+another folder with it stops the recipe answering until `~/dev` is scanned
+again.
 
 Each remote gets 12 s and the whole scan 50 s; a repo that runs out of time is
 listed as not checked, with the reason, and is never called stale or fresh.

@@ -1,0 +1,82 @@
+{
+  "extension": "@puddleworks/stale-repos",
+  "version": "2026.12.16.1",
+  "reviewedAt": "2026-12-16T21:32:30Z",
+  "dimensions": [
+    {
+      "id": "credentials-secrets",
+      "verdict": "pass",
+      "note": "No settings or vault fields; user names and tokens in remote URLs are removed from stored errors (stale_repos.ts:284). The new missing-folder message is built from the folder path only."
+    },
+    {
+      "id": "logging-quality",
+      "verdict": "pass",
+      "note": "The scan logs 'Scanning {folder}' with a placeholder before any work; the new missing-folder path throws before anything is written."
+    },
+    {
+      "id": "error-handling",
+      "verdict": "issue",
+      "note": "Follow-up: only a missing folder gets the plain message; a folder that is a file or is unreadable still surfaces Deno's raw NotADirectory or PermissionDenied error, which names only the user's own path."
+    },
+    {
+      "id": "testing-completeness",
+      "verdict": "issue",
+      "note": "Follow-up: 33 tests pass, including a new one for the missing folder that fails on the previous code; nothing yet covers a file or unreadable folder, or that the scan workflow passes inputs.folder through (checked by hand: with no input the scan uses ~/dev)."
+    },
+    {
+      "id": "idempotency-resilience",
+      "verdict": "issue",
+      "note": "Follow-up: the scan method always writes the single 'scan' instance, so scanning another folder replaces the ~/dev scan and the recipe answers only 'The latest scan is of \u2026, not ~/dev' until ~/dev is rescanned. The README now says this and points other folders to @puddleworks/stale-repos, which stores no scan."
+    },
+    {
+      "id": "api-contracts",
+      "verdict": "pass",
+      "note": "Only read-only git commands (stale_repos.ts:317-369), unchanged; the recipe's render contract is unchanged."
+    },
+    {
+      "id": "resource-management",
+      "verdict": "pass",
+      "note": "The new code adds one Deno.stat; throwaway bare repos are still removed in finally and timers cleared."
+    },
+    {
+      "id": "published-surface-hygiene",
+      "verdict": "issue",
+      "note": "Follow-up, unchanged from 2026.11.29.1: README.md and the recipe workflow link the factory's spec at a loopback address (127.0.0.1:3002), and the README links CLAUDE.md, which is not shipped. No home or temp paths, e-mail addresses, tokens or private names."
+    },
+    {
+      "id": "schema-strictness",
+      "verdict": "pass",
+      "note": "No schema changed; z.object without passthrough. ResultSchema.items stays z.array(z.unknown()) as before."
+    },
+    {
+      "id": "lifetime-gc",
+      "verdict": "pass",
+      "note": "Every spec is infinite with 20 versions kept, unchanged."
+    },
+    {
+      "id": "crud-completeness",
+      "verdict": "na",
+      "note": "Reporting model with no CRUD lifecycle."
+    },
+    {
+      "id": "preflight-checks",
+      "verdict": "na",
+      "note": "No method changes anything; the new stat only reads."
+    },
+    {
+      "id": "instance-names",
+      "verdict": "issue",
+      "note": "Follow-up: names are unique within a run, but 'scan' is shared by scans of every folder (see idempotency-resilience)."
+    },
+    {
+      "id": "data-access",
+      "verdict": "pass",
+      "note": "answer reads readResource('scan'), validates it with ScanSchema and refuses to answer from a scan of another folder (stale_repos.ts:605)."
+    },
+    {
+      "id": "version-upgrades",
+      "verdict": "pass",
+      "note": "Manifest 2026.12.16.1; the model version stays 2026.11.29.1 because no schema or stored data changed, so no upgrades entry is needed."
+    }
+  ]
+}
