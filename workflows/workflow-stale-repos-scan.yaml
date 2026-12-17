@@ -1,8 +1,9 @@
 id: 5ad97b0d-205c-4150-9583-73b738d81bd2
 name: "@puddleworks/stale-repos-scan"
 description: >-
-  Scan the git repos directly under ~/dev and store each remote's newest commit
-  date, which the recipe answers from. Runs daily at 07:00 under swamp serve,
+  Scan the git repos directly under a folder (~/dev unless you pass
+  --input folder=<path>) and store each remote's newest commit date. The recipe
+  answers from a scan of ~/dev. Runs daily at 07:00 under swamp serve,
   catching up a run missed while serve was down; run it by hand for a fresh
   scan. It only reads: nothing in any checkout changes.
 version: 1
@@ -14,6 +15,14 @@ trigger:
   catchUp:
     policy: latest
     maxDelay: 20h
+inputs:
+  type: object
+  properties:
+    folder:
+      type: string
+      description: "The folder whose direct subfolders are checked for git repos."
+      default: "~/dev"
+  required: []
 jobs:
   - name: main
     steps:
@@ -23,4 +32,4 @@ jobs:
           modelIdOrName: stale-repos-model
           methodName: scan
           inputs:
-            folder: "~/dev"
+            folder: ${{ inputs.folder }}

@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { assertSpyCallArgs, stub } from "jsr:@std/testing@1.0.21/mock";
 import {
   behaviour,
@@ -400,6 +400,19 @@ Deno.test("since is recently (30) or a whole number from 1 to 9999, and nothing 
       threw = true;
     }
     assert(threw, bad);
+  }
+});
+
+Deno.test("a folder that doesn't exist stops the scan and says how to choose another", async () => {
+  const tmp = await Deno.makeTempDir();
+  try {
+    await assertRejects(
+      () => scanFolder(`${tmp}/missing`, FAST),
+      Error,
+      `Folder ${tmp}/missing doesn't exist: pass --input folder=<path> to scan another folder.`,
+    );
+  } finally {
+    await Deno.remove(tmp, { recursive: true });
   }
 });
 

@@ -382,6 +382,15 @@ async function checkRepo(
 }
 
 async function repoFolders(folder: string): Promise<string[]> {
+  try {
+    await Deno.stat(folder);
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+    const shown = tilde(folder, Deno.env.get("HOME") ?? "");
+    throw new Error(
+      `Folder ${shown} doesn't exist: pass --input folder=<path> to scan another folder.`,
+    );
+  }
   const names: string[] = [];
   for await (const entry of Deno.readDir(folder)) {
     if (!entry.isDirectory) continue;
