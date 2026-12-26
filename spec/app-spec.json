@@ -49,7 +49,7 @@
       ],
       "whenEmpty": "Every git repo under ~/dev has had a commit in the last 30 days (or the number of days asked)."
     },
-    "recordedBy": "Mark Ellens",
+    "recordedBy": "the owner",
     "recordedAt": "2026-11-27T16:57:20.308Z"
   },
   "delivery": {
